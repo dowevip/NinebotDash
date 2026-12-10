@@ -527,6 +527,43 @@ final class NinebotDashCoreTests: XCTestCase {
         XCTAssertNil(acc.extractNextFrame())
     }
 
+    func testStandardGearPollingLeavesTurnsForRangeAndTPMSOnSlowLink() throws {
+        let transport = MockBLETransport()
+        let vehicle = try MockNinebotV2VehicleResponder(sn: Self.vecSN, bleKeyHex: Self.vecBLEKeyHex16)
+        vehicle.setRegister(board: 0x01, register: 0x26, uint16LE: 432)
+        vehicle.setRegister(board: 0x01, register: 0x09, uint16LE: 3)
+        vehicle.setRegister(board: 0x01, register: 0x25, uint16LE: 615)
+        vehicle.setRawRegister(board: 0x04, register: 0x8A, data: Data([1, 0, 130, 120, 70, 65, 0, 0, 0, 0]))
+        vehicle.attach(to: transport)
+
+        var profile = NinebotVehicleProfile.defaultTwoWheeler
+        profile.batteryReg.enabled = false
+        profile.voltageReg.enabled = false
+        profile.disStatusReg.enabled = false
+        profile.estimatedRangeReg.enabled = false
+        profile.tripDistanceReg.enabled = false
+        profile.tripDurationReg.enabled = false
+        profile.tripMaxSpeedReg.enabled = false
+        profile.tripAvgSpeedReg.enabled = false
+        profile.mainPowerReg.enabled = false
+        let timing = NinebotBLETelemetryClient.TimingConfig(pollIntervalSec: 0.24)
+        let client = NinebotBLETelemetryClient(transport: transport, timing: timing)
+        defer { client.disconnect() }
+        client.setGearPollingMode(.standard)
+        client.connect(credentials: NinebotBLECredentials(sn: Self.vecSN, bleKeyHex: Self.vecBLEKeyHex16), profile: profile)
+
+        let deadline = Date().addingTimeInterval(6)
+        while Date() < deadline && (client.telemetry.remainingRangeKm == nil || !client.telemetry.tirePressure.hasSamples) {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+
+        XCTAssertEqual(client.telemetry.speedKmh ?? -1, 43.2, accuracy: 0.001)
+        XCTAssertEqual(client.telemetry.gearRaw, 3)
+        XCTAssertEqual(client.telemetry.remainingRangeKm ?? -1, 61.5, accuracy: 0.001)
+        XCTAssertEqual(client.telemetry.tirePressure.frontPressureBar ?? -1, 2.4, accuracy: 0.001)
+        XCTAssertEqual(client.telemetry.tirePressure.rearPressureBar ?? -1, 2.6, accuracy: 0.001)
+    }
+
     func testMockTransportSerialPollingReadOnlyAuditAndSingleRegisterDegradation() throws {
         let transport = MockBLETransport()
         let vehicle = try MockNinebotV2VehicleResponder(sn: Self.vecSN, bleKeyHex: Self.vecBLEKeyHex16)
@@ -8148,6 +8185,35 @@ final class NinebotDashCoreTests: XCTestCase {
             XCTAssertFalse(showsMode(TelemetrySnapshot(telemetrySource: .gpsIMU), "P"))
             XCTAssertTrue(canvas.recordedGearLabels.isEmpty)
         }
+    }
+
+    func testOutProudRangeSlotKeepsVehicleMetricInBLEModeAndFallsBackInGPSMode() {
+        let canvas = StubGearDashCanvas()
+        canvas.screen = .sevenInch
+
+        func renderedTexts(_ snapshot: TelemetrySnapshot) -> [String] {
+            canvas.recordedTexts.removeAll()
+            dispatchRegisteredTheme(theme: .outProud, canvas: canvas, powerFX: PowerFXState(),
+                                    reactiveFX: ReactiveThemeState(), snapshot: snapshot)
+            return canvas.recordedTexts
+        }
+
+        var snapshot = TelemetrySnapshot(avgSpeedKmh: 24.5, telemetrySource: .vehicleBLE,
+                                         vehicleRangeKm: 61.5, bleConnected: true)
+        let available = renderedTexts(snapshot)
+        XCTAssertTrue(available.contains("61.5 km"))
+        XCTAssertFalse(available.contains("均速"))
+
+        snapshot.vehicleRangeKm = nil
+        let missingInBLE = renderedTexts(snapshot)
+        XCTAssertTrue(missingInBLE.contains("续航 --"))
+        XCTAssertFalse(missingInBLE.contains("均速"))
+
+        snapshot.bleConnected = false
+        snapshot.telemetrySource = .gpsIMU
+        let gpsOnly = renderedTexts(snapshot)
+        XCTAssertTrue(gpsOnly.contains("均速 24.5 km/h"))
+        XCTAssertFalse(gpsOnly.contains("续航 --"))
     }
 
     func testSportsThemesDrawCurrentSpeedBesideKmh() {

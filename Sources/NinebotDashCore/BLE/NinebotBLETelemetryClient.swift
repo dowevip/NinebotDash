@@ -1961,6 +1961,25 @@ public final class NinebotBLETelemetryClient {
             return .speed
         }
 
+        // Reserve one low-frequency turn after eight high-frequency reads.
+        // Speed recovery stays first, but due NOS or gear reads must not delay this turn.
+        if pollsSinceLastLowFreq >= 8 {
+            // Fast-track remaining voltage fallback probe candidates without starving speed/power
+            if lockedVoltageCandidateIndex == nil && voltageProbeIndex > 0 && isReady(.voltage) {
+                pollsSinceLastLowFreq = 0
+                return .voltage
+            }
+            for offset in 0..<lowFreqOrder.count {
+                let idx = (lowFreqIndex + offset) % lowFreqOrder.count
+                let candidate = lowFreqOrder[idx]
+                if isReady(candidate) {
+                    lowFreqIndex = (idx + 1) % lowFreqOrder.count
+                    pollsSinceLastLowFreq = 0
+                    return candidate
+                }
+            }
+        }
+
         // Smart factory NOS (`DIS 0x01:0x5E`) polling when global Nitro is enabled:
         // - Active NOS vehicles poll every ~0.42s (~2.4 Hz) to catch real-time `nos_value` decay;
         // - Non-NOS vehicles returning `0x0000` >= 6 times automatically demote to a gentle 5.0s check.
@@ -1992,25 +2011,6 @@ public final class NinebotBLETelemetryClient {
                 lastGearPollUptime = now
                 pollsSinceLastLowFreq += 1
                 return .gear
-            }
-        }
-
-        // Interleave 1 low-frequency register after every 8 high-frequency reads to keep
-        // 2.4 GHz Wi-Fi+BLE radio contention gentle while holding ~4–5 Hz speed/power updates.
-        if pollsSinceLastLowFreq >= 8 {
-            // Fast-track remaining voltage fallback probe candidates without starving speed/power
-            if lockedVoltageCandidateIndex == nil && voltageProbeIndex > 0 && isReady(.voltage) {
-                pollsSinceLastLowFreq = 0
-                return .voltage
-            }
-            for offset in 0..<lowFreqOrder.count {
-                let idx = (lowFreqIndex + offset) % lowFreqOrder.count
-                let candidate = lowFreqOrder[idx]
-                if isReady(candidate) {
-                    lowFreqIndex = (idx + 1) % lowFreqOrder.count
-                    pollsSinceLastLowFreq = 0
-                    return candidate
-                }
             }
         }
 

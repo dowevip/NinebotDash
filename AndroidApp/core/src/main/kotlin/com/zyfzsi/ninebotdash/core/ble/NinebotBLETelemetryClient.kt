@@ -1894,6 +1894,24 @@ class NinebotBLETelemetryClient(
             return NinebotTelemetryField.SPEED
         }
 
+        // Reserve one low-frequency turn after eight high-frequency reads.
+        // Speed recovery stays first, but due NOS or gear reads must not delay this turn.
+        if (pollsSinceLastLowFreq >= 8) {
+            if (lockedVoltageCandidateIndex == null && voltageProbeIndex > 0 && isReady(NinebotTelemetryField.VOLTAGE)) {
+                pollsSinceLastLowFreq = 0
+                return NinebotTelemetryField.VOLTAGE
+            }
+            for (offset in lowFreqOrder.indices) {
+                val idx = (lowFreqIndex + offset) % lowFreqOrder.size
+                val candidate = lowFreqOrder[idx]
+                if (isReady(candidate)) {
+                    lowFreqIndex = (idx + 1) % lowFreqOrder.size
+                    pollsSinceLastLowFreq = 0
+                    return candidate
+                }
+            }
+        }
+
         if (nitroPollingEnabled && isReady(NinebotTelemetryField.NOS)) {
             val nosInterval = if (!loggedFactoryNosDetected && consecutiveZeroNosReads >= 6) 5.0 else 0.42
             if (lastNosPollUptime == 0.0 || (now - lastNosPollUptime) >= nosInterval) {
@@ -1925,22 +1943,6 @@ class NinebotBLETelemetryClient(
                 lastGearPollUptime = now
                 pollsSinceLastLowFreq += 1
                 return NinebotTelemetryField.GEAR
-            }
-        }
-
-        if (pollsSinceLastLowFreq >= 8) {
-            if (lockedVoltageCandidateIndex == null && voltageProbeIndex > 0 && isReady(NinebotTelemetryField.VOLTAGE)) {
-                pollsSinceLastLowFreq = 0
-                return NinebotTelemetryField.VOLTAGE
-            }
-            for (offset in lowFreqOrder.indices) {
-                val idx = (lowFreqIndex + offset) % lowFreqOrder.size
-                val candidate = lowFreqOrder[idx]
-                if (isReady(candidate)) {
-                    lowFreqIndex = (idx + 1) % lowFreqOrder.size
-                    pollsSinceLastLowFreq = 0
-                    return candidate
-                }
             }
         }
 
