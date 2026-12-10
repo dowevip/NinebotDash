@@ -82,7 +82,7 @@ object TelemetrySourceArbiter {
         }
         val resolvedGear = when {
             ctrlGear != null && ctrlGear.hasData -> ctrlGear
-            ninebotConnected && freshNinebot.gearRaw != null -> VehicleGearReading.fromNinebotRaw(freshNinebot.gearRaw)
+            ninebotConnected -> freshNinebot.gearReading
             else -> VehicleGearReading()
         }
         snap = snap.copy(vehicleGear = resolvedGear)

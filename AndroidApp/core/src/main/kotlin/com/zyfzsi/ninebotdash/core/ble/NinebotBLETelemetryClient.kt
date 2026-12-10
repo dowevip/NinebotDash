@@ -1267,7 +1267,8 @@ class NinebotBLETelemetryClient(
                         voltageScale = current.voltageScale,
                         voltageSourceDesc = current.voltageLabel,
                         powerDecodingMode = activeProfile.powerDecodingMode,
-                        uptimeSec = nowUptime
+                        uptimeSec = nowUptime,
+                        vehicleSN = activeCredentials?.normalizedSN
                     )
                     if (ok) {
                         _telemetry = nextTel
@@ -1351,14 +1352,15 @@ class NinebotBLETelemetryClient(
                         consecutiveZeroNosReads = min(consecutiveZeroNosReads + 1, 100)
                     }
                 } else if (current.field == NinebotTelemetryField.GEAR) {
-                    val raw = synchronized(stateLock) { _telemetry.gearRaw }
-                    if (raw != null) {
-                        val label = VehicleGearReading.ninebotLabel(raw) ?: "G$raw"
+                    val telemetry = updatedSnap
+                    val raw = telemetry?.gearRaw
+                    if (telemetry != null && raw != null) {
+                        val label = telemetry.gearReading.label
                         val prev = lastLoggedGearRaw
                         if (prev != null) {
                             if (prev != raw) {
                                 lastGearChangeUptime = nowUptime
-                                val prevLabel = VehicleGearReading.ninebotLabel(prev) ?: "G$prev"
+                                val prevLabel = VehicleGearReading.ninebotLabel(prev, telemetry.usesDz110PMk2GearLabels) ?: "G$prev"
                                 emitLog(
                                     String.format(
                                         Locale.US,
@@ -2036,6 +2038,24 @@ class NinebotBLETelemetryClient(
             return NinebotTelemetryField.SPEED
         }
 
+        // Reserve one low-frequency turn after eight high-frequency reads.
+        // Speed recovery stays first, but due NOS or gear reads must not delay this turn.
+        if (pollsSinceLastLowFreq >= 8) {
+            if (lockedVoltageCandidateIndex == null && voltageProbeIndex > 0 && isReady(NinebotTelemetryField.VOLTAGE)) {
+                pollsSinceLastLowFreq = 0
+                return NinebotTelemetryField.VOLTAGE
+            }
+            for (offset in lowFreqOrder.indices) {
+                val idx = (lowFreqIndex + offset) % lowFreqOrder.size
+                val candidate = lowFreqOrder[idx]
+                if (isReady(candidate)) {
+                    lowFreqIndex = (idx + 1) % lowFreqOrder.size
+                    pollsSinceLastLowFreq = 0
+                    return candidate
+                }
+            }
+        }
+
         if (nitroPollingEnabled && isReady(NinebotTelemetryField.NOS)) {
             val nosInterval = if (!loggedFactoryNosDetected && consecutiveZeroNosReads >= 6) 5.0 else 0.42
             if (lastNosPollUptime == 0.0 || (now - lastNosPollUptime) >= nosInterval) {
@@ -2067,22 +2087,6 @@ class NinebotBLETelemetryClient(
                 lastGearPollUptime = now
                 pollsSinceLastLowFreq += 1
                 return NinebotTelemetryField.GEAR
-            }
-        }
-
-        if (pollsSinceLastLowFreq >= 8) {
-            if (lockedVoltageCandidateIndex == null && voltageProbeIndex > 0 && isReady(NinebotTelemetryField.VOLTAGE)) {
-                pollsSinceLastLowFreq = 0
-                return NinebotTelemetryField.VOLTAGE
-            }
-            for (offset in lowFreqOrder.indices) {
-                val idx = (lowFreqIndex + offset) % lowFreqOrder.size
-                val candidate = lowFreqOrder[idx]
-                if (isReady(candidate)) {
-                    lowFreqIndex = (idx + 1) % lowFreqOrder.size
-                    pollsSinceLastLowFreq = 0
-                    return candidate
-                }
             }
         }
 

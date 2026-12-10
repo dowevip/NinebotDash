@@ -219,11 +219,12 @@ data class VehicleBLETelemetry(
     val lastTireUpdatedUptimeSec: Double? = null,
     val lastNosUpdatedUptimeSec: Double? = null,
     val lastGearUpdatedUptimeSec: Double? = null,
-    val lastUpdatedMs: Long? = null
+    val lastUpdatedMs: Long? = null,
+    internal val usesDz110PMk2GearLabels: Boolean = false
 ) {
     /** Resolved Ninebot gear reading decoded from `DIS 0x01:0x09` ([gearRaw]). */
     val gearReading: VehicleGearReading
-        get() = gearRaw?.let { VehicleGearReading.fromNinebotRaw(it) } ?: VehicleGearReading()
+        get() = gearRaw?.let { VehicleGearReading.fromNinebotRaw(it, usesDz110PMk2GearLabels) } ?: VehicleGearReading()
     fun preferredRangeKm(mode: NinebotRangeMode): Double? = when (mode) {
         NinebotRangeMode.STANDARD -> remainingRangeKm ?: estimatedRangeKm
         NinebotRangeMode.PRECISE -> estimatedRangeKm ?: remainingRangeKm
@@ -322,7 +323,8 @@ data class VehicleBLETelemetry(
         voltageSourceDesc: String? = null,
         powerDecodingMode: NinebotPowerDecodingMode = NinebotPowerDecodingMode.STANDARD,
         nowMs: Long = System.currentTimeMillis(),
-        uptimeSec: Double = System.nanoTime() / 1_000_000_000.0
+        uptimeSec: Double = System.nanoTime() / 1_000_000_000.0,
+        vehicleSN: String? = null
     ): Pair<Boolean, VehicleBLETelemetry> {
         if (field == NinebotTelemetryField.TIRE_PRESSURE) {
             val tp = TirePressureReading.decode(payload) ?: return false to this
@@ -354,6 +356,8 @@ data class VehicleBLETelemetry(
             if (low !in 0..15) return false to this
             return true to copy(
                 gearRaw = low,
+                // Dz110P Mk2 uses its own display labels for the transmitted gear values.
+                usesDz110PMk2GearLabels = vehicleSN?.trim()?.startsWith("N4DI", ignoreCase = true) == true,
                 lastGearUpdatedUptimeSec = uptimeSec,
                 lastUpdatedMs = nowMs
             )

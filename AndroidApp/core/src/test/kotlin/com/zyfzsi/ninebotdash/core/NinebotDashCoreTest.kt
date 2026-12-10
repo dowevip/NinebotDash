@@ -5347,11 +5347,13 @@ class NinebotDashCoreTest {
 
     @Test
     fun testVehicleGearBLEClientPollingTransitionLogsAndNitroCoexistence() {
+        assertEquals(listOf("E", "C", "F", "x1", "x2"),
+            listOf(1, 2, 3, 5, 6).map { VehicleGearReading.ninebotLabel(it, usesDz110PMk2GearLabels = true) })
         val transport = MockBLETransport()
-        val vehicle = MockNinebotV2VehicleResponder(VEC_SN, VEC_BLE_KEY_HEX_16).apply {
+        val vehicle = MockNinebotV2VehicleResponder("N4DI0000000000", VEC_BLE_KEY_HEX_16).apply {
             setRegisterUInt16LE(0x01, 0x26, 280)
             setRegisterInt16LE(0x01, 0xBD, 950)
-            setRegisterUInt16LE(0x01, 0x09, 5) // X1
+            setRegisterUInt16LE(0x01, 0x09, 5) // x1
             setRegisterUInt16LE(0x01, 0x5E, 80 or (1 shl 8)) // NOS 80% open
             attach(transport)
         }
@@ -5371,7 +5373,7 @@ class NinebotDashCoreTest {
         client.onLog = { logs.add(it) }
         client.setNitroPollingEnabled(true)
         client.setGearPollingMode(NinebotGearPollingMode.FAST)
-        client.connect(NinebotBLECredentials(VEC_SN, VEC_BLE_KEY_HEX_16), NinebotVehicleProfile.DEFAULT_TWO_WHEELER)
+        client.connect(NinebotBLECredentials("N4DI0000000000", VEC_BLE_KEY_HEX_16), NinebotVehicleProfile.DEFAULT_TWO_WHEELER)
 
         val d1 = System.currentTimeMillis() + 2500L
         while (System.currentTimeMillis() < d1) {
@@ -5380,7 +5382,7 @@ class NinebotDashCoreTest {
             Thread.sleep(15)
         }
         assertEquals(5, client.telemetry.gearRaw)
-        assertEquals("X1", client.telemetry.gearReading.label)
+        assertEquals("x1", client.telemetry.gearReading.label)
         assertEquals(80, client.telemetry.nosPercent)
         assertEquals(true, client.telemetry.nosOpen)
 
@@ -5391,7 +5393,7 @@ class NinebotDashCoreTest {
             Thread.sleep(15)
         }
         assertEquals(3, client.telemetry.gearRaw)
-        assertEquals("S", client.telemetry.gearReading.label)
+        assertEquals("F", client.telemetry.gearReading.label)
 
         vehicle.setRegisterUInt16LE(0x01, 0x09, 0)
         val d3 = System.currentTimeMillis() + 1200L
@@ -5408,9 +5410,9 @@ class NinebotDashCoreTest {
         assertTrue("Fast gear polling must never starve live speed polls ($speedPolls vs $gearPolls)", speedPolls > gearPolls)
 
         val snapshotLogs = synchronized(logs) { logs.toList() }
-        assertTrue(snapshotLogs.any { it.contains("原厂档位 (0x01:0x09) 已识别：raw=5 -> X1") })
-        assertTrue(snapshotLogs.any { it.contains("原厂档位切换 (0x01:0x09)：raw=5(X1) -> raw=3(S)") })
-        assertTrue(snapshotLogs.any { it.contains("原厂档位切换 (0x01:0x09)：raw=3(S) -> raw=0(A)") })
+        assertTrue(snapshotLogs.any { it.contains("原厂档位 (0x01:0x09) 已识别：raw=5 -> x1") })
+        assertTrue(snapshotLogs.any { it.contains("原厂档位切换 (0x01:0x09)：raw=5(x1) -> raw=3(F)") })
+        assertTrue(snapshotLogs.any { it.contains("原厂档位切换 (0x01:0x09)：raw=3(F) -> raw=0(A)") })
 
         client.disconnect()
         client.syncBarrier()

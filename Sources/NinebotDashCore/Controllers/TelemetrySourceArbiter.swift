@@ -75,8 +75,8 @@ public enum TelemetrySourceArbiter {
             : nil
         if let ctrlGear, ctrlGear.hasData {
             snap.vehicleGear = ctrlGear
-        } else if ninebotConnected, let nbGearRaw = freshNinebot.gearRaw {
-            snap.vehicleGear = VehicleGearReading.fromNinebotRaw(nbGearRaw)
+        } else if ninebotConnected {
+            snap.vehicleGear = freshNinebot.gearReading
         } else {
             snap.vehicleGear = VehicleGearReading()
         }

@@ -340,6 +340,7 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
     public var nosPercent: Int?
     public var nosOpen: Bool?
     public var gearRaw: Int?
+    private(set) var usesDz110PMk2GearLabels = false
     public var lastSpeedUpdatedAt: Date?
     public var lastSpeedUpdatedUptime: TimeInterval?
     public var lastPowerUpdatedUptime: TimeInterval?
@@ -357,7 +358,7 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
 
     /// Resolved Ninebot gear reading decoded from `DIS 0x01:0x09` (`gearRaw`).
     public var gearReading: VehicleGearReading {
-        gearRaw.map { VehicleGearReading.fromNinebotRaw($0) } ?? VehicleGearReading()
+        gearRaw.map { VehicleGearReading.fromNinebotRaw($0, usesDz110PMk2GearLabels: usesDz110PMk2GearLabels) } ?? VehicleGearReading()
     }
 
     /// Preferred display range: respects `mode` (`standard` 0x25 vs `precise` 0xAF) and falls back cleanly if nil.
@@ -510,7 +511,8 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
         voltageSourceDesc: String? = nil,
         powerDecodingMode: NinebotPowerDecodingMode = .standard,
         now: Date = Date(),
-        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime,
+        vehicleSN: String? = nil
     ) -> Bool {
         if field == .tirePressure {
             guard let decoded = TirePressureReading.decode(payload) else { return false }
@@ -541,6 +543,8 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
             }
             guard (0...15).contains(low) else { return false }
             gearRaw = low
+            // Dz110P Mk2 uses its own display labels for the transmitted gear values.
+            usesDz110PMk2GearLabels = vehicleSN?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().hasPrefix("N4DI") == true
             lastGearUpdatedUptime = uptime
             lastUpdatedAt = now
             return true
