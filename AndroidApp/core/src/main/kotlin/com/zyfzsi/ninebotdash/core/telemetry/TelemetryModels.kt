@@ -274,7 +274,7 @@ data class VehicleGearReading(
          * - `3` -> `"S"` (Sport / Gear 3; verified in live shift capture)
          * - `5` -> `"X1"` (Custom 1; firmware remaps `set_gear 5 -> report_gear 4`)
          * - `6` -> `"X2"` (Custom 2; firmware remaps `set_gear 6 -> report_gear 5`)
-         * - `4` -> `"4"` (Reserved / extended slot; firmware remaps `set_gear 4 -> report_gear 6`, pending full-sweep confirmation)
+         * - `4` -> `"x1"` for serial-identified Dz110P Mk2; `"4"` otherwise.
          */
         fun ninebotLabel(raw: Int, usesDz110PMk2GearLabels: Boolean = false): String? {
             if (raw !in 0..15) return null
@@ -283,7 +283,7 @@ data class VehicleGearReading(
                 1 -> "E"
                 2 -> if (usesDz110PMk2GearLabels) "C" else "D"
                 3 -> if (usesDz110PMk2GearLabels) "F" else "S"
-                4 -> "4"
+                4 -> if (usesDz110PMk2GearLabels) "x1" else "4"
                 5 -> if (usesDz110PMk2GearLabels) "x1" else "X1"
                 6 -> if (usesDz110PMk2GearLabels) "x2" else "X2"
                 else -> "G$raw"

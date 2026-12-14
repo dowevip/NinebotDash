@@ -585,7 +585,7 @@ private final class RenderPipeline {
                     styleMode: tileStyle,
                     fullScreenCoverage: fullScreenMap
                 )
-                renderer.setDynamicMapBackdrop(tile?.image)
+                renderer.setDynamicMapBackdrop(tile?.image, token: tile?.token ?? 0)
                 if let tile {
                     tileAlign = NavigationTileAlignment(
                         zoom: tile.cell.zoom,
@@ -977,7 +977,7 @@ private final class RenderPipeline {
                         styleMode: tileStyle,
                         fullScreenCoverage: fullScreenMap
                     )
-                    renderer.setDynamicMapBackdrop(tile?.image)
+                    renderer.setDynamicMapBackdrop(tile?.image, token: tile?.token ?? 0)
                     if let tile {
                         tileAlign = NavigationTileAlignment(
                             zoom: tile.cell.zoom,

@@ -3723,7 +3723,7 @@ final class NinebotDashCoreTests: XCTestCase {
             bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
         ))
         let tileImg = try XCTUnwrap(tileCtx.makeImage())
-        renderer.setDynamicMapBackdrop(tileImg)
+        renderer.setDynamicMapBackdrop(tileImg, token: 9)
         defer { renderer.setDynamicMapBackdrop(nil) }
         var mapSnap = snap
         mapSnap.navigation = NavigationHUDState(
@@ -3761,6 +3761,19 @@ final class NinebotDashCoreTests: XCTestCase {
                 XCTAssertEqual(mapBase[off] | mapBase[off + 1] | mapBase[off + 2], 0)
             }
         }
+    }
+
+    func testHotThemeMapBackdropRequiresMatchingImageToken() {
+        let nav = NavigationHUDState(status: .navigating, nextTurnDistanceMeters: 120, hasMapBackdrop: true, mapBackdropToken: 9)
+        XCTAssertEqual(nav.withAvailableMapBackdrop(token: 9), nav)
+        for token: Int? in [nil, 8, 10] {
+            let fallback = nav.withAvailableMapBackdrop(token: token)
+            XCTAssertFalse(fallback.hasMapBackdrop)
+            XCTAssertEqual(fallback.nextTurnDistanceMeters, nav.nextTurnDistanceMeters)
+            XCTAssertEqual(fallback.mapBackdropToken, nav.mapBackdropToken)
+        }
+        let noBackdrop = NavigationHUDState(hasMapBackdrop: false, mapBackdropToken: 9)
+        XCTAssertFalse(noBackdrop.withAvailableMapBackdrop(token: 9).hasMapBackdrop)
     }
 
     func testNavigationEdgeCasesUTurnStaleFixArrivalAndMercatorAlignment() throws {
@@ -8409,10 +8422,24 @@ final class NinebotDashCoreTests: XCTestCase {
         XCTAssertNil(client.telemetry.gearRaw)
     }
 
+    func testDz110PMk2RawFourOnColdConnect() throws {
+        var telemetry = VehicleBLETelemetry()
+        XCTAssertTrue(telemetry.applyDecodedPayload(Data([4]), for: .gear, vehicleSN: "N4DI0000000000"))
+        XCTAssertEqual(telemetry.gearReading.label, "x1")
+        XCTAssertTrue(telemetry.applyDecodedPayload(Data([3]), for: .gear, vehicleSN: "N4DI0000000000"))
+        XCTAssertEqual(telemetry.gearReading.label, "F")
+        XCTAssertTrue(telemetry.applyDecodedPayload(Data([4]), for: .gear, vehicleSN: "N4DI0000000000"))
+        XCTAssertEqual(telemetry.gearReading.label, "x1")
+        telemetry = VehicleBLETelemetry()
+        XCTAssertTrue(telemetry.applyDecodedPayload(Data([4]), for: .gear, vehicleSN: nil))
+        XCTAssertEqual(telemetry.gearReading.label, "4")
+        XCTAssertEqual(VehicleGearReading.ninebotLabel(forRaw: 4), "4")
+    }
+
     func testDz110PMk2GearLabelsBLEClientAndGearThemes() throws {
         XCTAssertEqual(
-            [1, 2, 3, 5, 6].map { VehicleGearReading.ninebotLabel(forRaw: $0, usesDz110PMk2GearLabels: true) },
-            ["E", "C", "F", "x1", "x2"]
+            [1, 2, 3, 4, 5, 6].map { VehicleGearReading.ninebotLabel(forRaw: $0, usesDz110PMk2GearLabels: true) },
+            ["E", "C", "F", "x1", "x1", "x2"]
         )
         let transport = MockBLETransport()
         let vehicle = try MockNinebotV2VehicleResponder(sn: "N4DI0000000000", bleKeyHex: Self.vecBLEKeyHex16)

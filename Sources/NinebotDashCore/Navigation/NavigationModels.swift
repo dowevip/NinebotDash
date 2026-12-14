@@ -402,7 +402,7 @@ public struct NavigationHUDState: Equatable, Sendable {
     public let remainingDurationSeconds: Double
     public let routeProgress: Double
     public let offRouteMeters: Double
-    public let hasMapBackdrop: Bool
+    public private(set) var hasMapBackdrop: Bool
     public let mapBackdropOffsetX: Double
     public let mapBackdropOffsetY: Double
     public let mapBackdropScale: Double
@@ -422,6 +422,12 @@ public struct NavigationHUDState: Equatable, Sendable {
     public let destY: Double
     public let isDemoRoute: Bool
     public let simpleMode: Bool
+
+    func withAvailableMapBackdrop(token: Int?) -> Self {
+        var result = self
+        result.hasMapBackdrop = hasMapBackdrop && token == mapBackdropToken
+        return result
+    }
 
     public init(
         status: NavigationStatus = .idle,

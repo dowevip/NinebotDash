@@ -2329,7 +2329,7 @@ if let statesDir = parseArg("--dump-states") {
         } else {
             let res = box.snapshot()
             if let hud = res.hud, let img = res.img {
-                renderer.setDynamicMapBackdrop(img)
+                renderer.setDynamicMapBackdrop(img, token: hud.mapBackdropToken)
                 let liveSnap = TelemetrySnapshot(
                     speedKmh: 42.6, maxSpeedKmh: 62.4, avgSpeedKmh: 34.8, tripDistanceKm: 6.84,
                     tripDurationSec: 720, altitudeMeters: 44, headingDegrees: hud.mapHeadingDeg,

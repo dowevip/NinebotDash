@@ -255,7 +255,10 @@ data class NavigationHUDState(
     val destY: Double = 0.0,
     val isDemoRoute: Boolean = false,
     val simpleMode: Boolean = false
-)
+) {
+    fun withAvailableMapBackdrop(token: Int?): NavigationHUDState =
+        copy(hasMapBackdrop = hasMapBackdrop && token == mapBackdropToken)
+}
 
 object AmapKeyRedactor {
     fun mask(key: String): String {

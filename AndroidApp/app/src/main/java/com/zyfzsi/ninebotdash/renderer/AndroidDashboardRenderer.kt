@@ -73,8 +73,8 @@ class AndroidDashboardRenderer(
     private val reactiveFX = ReactiveThemeState()
     private val nitroFX = NitroOverlayFXState()
     var nitroEffectOverride: NitroEffectOverride? = null
-    @Volatile
-    private var dynamicMapBackdrop: Bitmap? = null
+    private data class MapBackdrop(val bitmap: Bitmap, val token: Int)
+    @Volatile private var dynamicMapBackdrop: MapBackdrop? = null
     private data class BoundWallpaper(
         val themeId: String,
         val bitmap: Bitmap,
@@ -134,8 +134,8 @@ class AndroidDashboardRenderer(
         missingSprites.removeAll { it.startsWith(prefix) }
     }
 
-    fun setDynamicMapBackdrop(bitmap: Bitmap?) {
-        dynamicMapBackdrop = bitmap
+    fun setDynamicMapBackdrop(bitmap: Bitmap?, token: Int = 0) {
+        dynamicMapBackdrop = bitmap?.let { MapBackdrop(it, token) }
     }
 
     /**
@@ -224,7 +224,7 @@ class AndroidDashboardRenderer(
     }
 
     private fun loadSprite(name: String): Bitmap? {
-        if (name == "__nav_map_backdrop") return dynamicMapBackdrop
+        if (name == "__nav_map_backdrop") return dynamicMapBackdrop?.bitmap
         spriteCache[name]?.let { return it }
         if (missingSprites.contains(name)) return null
         if (name.startsWith("__hot__/")) {
@@ -447,12 +447,16 @@ class AndroidDashboardRenderer(
         } else {
             snapshot
         }
-        val effectiveSnapshot = wallpaperSnapshot.withDashboardSpeedLimit()
+        val frameBackdrop = dynamicMapBackdrop?.takeUnless { it.bitmap.isRecycled }
+        val navigation = wallpaperSnapshot.navigation?.withAvailableMapBackdrop(frameBackdrop?.token)
+        val effectiveSnapshot = wallpaperSnapshot.copy(navigation = navigation).withDashboardSpeedLimit()
         dashCanvas.bind(
             newCanvas = rawCanvas,
             newScreen = screenProfile,
             wallpaperBitmap = boundWp?.bitmap,
-            wallpaperConfig = boundWp?.config
+            wallpaperConfig = boundWp?.config,
+            usesFrameMapBackdrop = true,
+            frameMapBackdrop = frameBackdrop?.bitmap?.takeIf { navigation?.hasMapBackdrop == true }
         )
 
         stepNitroOverlayFX(nitroFX, wallpaperSnapshot, installId)

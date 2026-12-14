@@ -3855,7 +3855,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                     styleMode = tileStyle,
                     fullScreenCoverage = fullScreenMap
                 )
-                renderer.setDynamicMapBackdrop(tile?.bitmap)
+                renderer.setDynamicMapBackdrop(tile?.bitmap, tile?.token ?: 0)
                 if (tile != null) {
                     tileAlign = NavigationTileAlignment(
                         zoom = tile.cell.zoom,

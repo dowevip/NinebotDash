@@ -39,6 +39,8 @@ class AndroidDashCanvas(
     private val typefaceProvider: ((DashFontDesign) -> Typeface?)? = null
 ) : DashCanvas {
 
+    private var usesFrameMapBackdrop = false
+    private var frameMapBackdrop: Bitmap? = null
     private var customWallpaperBitmap: Bitmap? = null
     private var customWallpaperConfig: CustomWallpaperConfig? = null
 
@@ -46,12 +48,16 @@ class AndroidDashCanvas(
         newCanvas: Canvas,
         newScreen: DashScreenProfile,
         wallpaperBitmap: Bitmap? = null,
-        wallpaperConfig: CustomWallpaperConfig? = null
+        wallpaperConfig: CustomWallpaperConfig? = null,
+        usesFrameMapBackdrop: Boolean = false,
+        frameMapBackdrop: Bitmap? = null
     ) {
         canvas = newCanvas
         screen = newScreen
         customWallpaperBitmap = wallpaperBitmap
         customWallpaperConfig = wallpaperConfig
+        this.usesFrameMapBackdrop = usesFrameMapBackdrop
+        this.frameMapBackdrop = frameMapBackdrop
         shadowStack.clear()
         currentShadow = null
         fontDesignStack.clear()
@@ -459,7 +465,9 @@ class AndroidDashCanvas(
         additive: Boolean
     ) {
         if (alpha <= 0.004 || width <= 0.0 || height <= 0.0) return
-        val bmp = imageProvider?.invoke(name) ?: return
+        val bmp = (if (name == "__nav_map_backdrop" && usesFrameMapBackdrop) frameMapBackdrop
+            else imageProvider?.invoke(name)) ?: return
+        if (bmp.isRecycled) return
         canvas.save()
         canvas.translate(cx.toFloat(), cy.toFloat())
         if (rotationDeg != 0.0) {

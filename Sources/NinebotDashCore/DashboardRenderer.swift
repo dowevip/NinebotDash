@@ -71,6 +71,7 @@ public final class DashboardRenderer {
     private var spriteURLIndex: [String: URL]?
     private var missingImages: Set<String> = []
     private var dynamicMapBackdrop: CGImage?
+    private var dynamicMapBackdropToken = 0
     private var customWallpaperThemeId: String?
     private var customWallpaperImage: CGImage?
     private var customWallpaperConfig: CustomWallpaperConfig = CustomWallpaperConfig()
@@ -125,9 +126,10 @@ public final class DashboardRenderer {
     }
 
     /// Thread-safely updates the live dark-styled map tile rendered inside navigation widgets.
-    public func setDynamicMapBackdrop(_ image: CGImage?) {
+    public func setDynamicMapBackdrop(_ image: CGImage?, token: Int = 0) {
         imageCacheLock.withLock {
             dynamicMapBackdrop = image
+            dynamicMapBackdropToken = token
         }
     }
 
@@ -259,7 +261,14 @@ public final class DashboardRenderer {
             return (img, customWallpaperConfig)
         }
 
+        // Capture the same texture used to determine what FluxVM sees this frame.
+        let frameBackdrop = imageCacheLock.withLock {
+            (image: dynamicMapBackdrop, token: dynamicMapBackdropToken)
+        }
         var effectiveSnapshot = snapshot
+        effectiveSnapshot.navigation = snapshot.navigation?.withAvailableMapBackdrop(
+            token: frameBackdrop.image == nil ? nil : frameBackdrop.token
+        )
         if let wp = boundWallpaper {
             if !effectiveSnapshot.wallpaper.hasWallpaper {
                 effectiveSnapshot.wallpaper = wp.config.toPresentation(hasImage: true)
@@ -275,7 +284,9 @@ public final class DashboardRenderer {
             fontProvider: self,
             shadowScale: CGFloat(min(scaleX, scaleY)),
             customWallpaperImage: boundWallpaper?.image,
-            customWallpaperConfig: boundWallpaper?.config
+            customWallpaperConfig: boundWallpaper?.config,
+            usesFrameMapBackdrop: true,
+            frameMapBackdrop: effectiveSnapshot.navigation?.hasMapBackdrop == true ? frameBackdrop.image : nil
         )
 
         stepNitroOverlayFX(fx: nitroFX, s: effectiveSnapshot, themeKey: installId)
@@ -930,6 +941,8 @@ private final class CoreGraphicsDashCanvas: DashCanvas {
     private let shadowScale: CGFloat
     private let customWallpaperImage: CGImage?
     private let customWallpaperConfig: CustomWallpaperConfig?
+    private let usesFrameMapBackdrop: Bool
+    private let frameMapBackdrop: CGImage?
     private var currentFontDesign: DashFontDesign = .standard
     private var fontDesignStack: [DashFontDesign] = []
 
@@ -940,7 +953,9 @@ private final class CoreGraphicsDashCanvas: DashCanvas {
         fontProvider: DashboardRenderer,
         shadowScale: CGFloat = 1.0,
         customWallpaperImage: CGImage? = nil,
-        customWallpaperConfig: CustomWallpaperConfig? = nil
+        customWallpaperConfig: CustomWallpaperConfig? = nil,
+        usesFrameMapBackdrop: Bool = false,
+        frameMapBackdrop: CGImage? = nil
     ) {
         self.ctx = ctx
         self.screen = screen
@@ -949,6 +964,8 @@ private final class CoreGraphicsDashCanvas: DashCanvas {
         self.shadowScale = max(1.0, shadowScale)
         self.customWallpaperImage = customWallpaperImage
         self.customWallpaperConfig = customWallpaperConfig
+        self.usesFrameMapBackdrop = usesFrameMapBackdrop
+        self.frameMapBackdrop = frameMapBackdrop
     }
 
     var hasCustomWallpaper: Bool {
@@ -1332,8 +1349,10 @@ private final class CoreGraphicsDashCanvas: DashCanvas {
         alpha: Double,
         additive: Bool
     ) {
-        guard alpha > 0.004, width > 0.0, height > 0.0,
-              let img = fontProvider.loadImage(named: name) else { return }
+        guard alpha > 0.004, width > 0.0, height > 0.0 else { return }
+        let image = name == "__nav_map_backdrop" && usesFrameMapBackdrop
+            ? frameMapBackdrop : fontProvider.loadImage(named: name)
+        guard let img = image else { return }
         ctx.saveGState()
         ctx.setAlpha(CGFloat(dClamp(alpha, 0.0, 1.0)))
         if additive {

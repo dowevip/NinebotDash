@@ -2601,6 +2601,16 @@ class NinebotDashCoreTest {
     }
 
     @Test
+    fun testHotThemeMapBackdropRequiresMatchingImageToken() {
+        val nav = NavigationHUDState(status = NavigationStatus.NAVIGATING, nextTurnDistanceMeters = 120.0, hasMapBackdrop = true, mapBackdropToken = 9)
+        assertEquals(nav, nav.withAvailableMapBackdrop(9))
+        for (token in listOf(null, 8, 10)) {
+            assertEquals(nav.copy(hasMapBackdrop = false), nav.withAvailableMapBackdrop(token))
+        }
+        assertFalse(nav.copy(hasMapBackdrop = false).withAvailableMapBackdrop(9).hasMapBackdrop)
+    }
+
+    @Test
     fun testNavigationEdgeCasesStrictJsonUTurnStaleFixAndMercatorAlignment() {
         // 1. GCJ-02 excludes Seoul & Hanoi while keeping Beijing & Mohe inside mainland bounds
         assertTrue(GeoCoordMath.isOutOfChina(37.5665, 126.9780))
@@ -5704,10 +5714,28 @@ class NinebotDashCoreTest {
     }
 
     @Test
+    fun testDz110PMk2RawFourOnColdConnect() {
+        var telemetry = VehicleBLETelemetry()
+        fun decode(raw: Int, sn: String?): String {
+            val (ok, next) = telemetry.applyDecodedPayload(byteArrayOf(raw.toByte()), NinebotTelemetryField.GEAR, vehicleSN = sn)
+            assertTrue(ok)
+            telemetry = next
+            return next.gearReading.label
+        }
+        assertEquals("x1", decode(4, "N4DI0000000000"))
+        assertEquals("F", decode(3, "N4DI0000000000"))
+        assertEquals("x1", decode(4, "N4DI0000000000"))
+        telemetry = VehicleBLETelemetry()
+        assertEquals("4", decode(4, null))
+        assertEquals("4", decode(4, "N4XX0000000000"))
+        assertEquals("4", VehicleGearReading.ninebotLabel(4))
+    }
+
+    @Test
     fun testDz110PMk2GearLabelsAndBLEClientLogs() {
         assertEquals(
-            listOf("E", "C", "F", "x1", "x2"),
-            listOf(1, 2, 3, 5, 6).map { VehicleGearReading.ninebotLabel(it, usesDz110PMk2GearLabels = true) }
+            listOf("E", "C", "F", "x1", "x1", "x2"),
+            listOf(1, 2, 3, 4, 5, 6).map { VehicleGearReading.ninebotLabel(it, usesDz110PMk2GearLabels = true) }
         )
         val transport = MockBLETransport()
         val vehicle = MockNinebotV2VehicleResponder("N4DI0000000000", VEC_BLE_KEY_HEX_16).apply {

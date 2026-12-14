@@ -448,7 +448,7 @@ public struct VehicleGearReading: Equatable, Codable, Sendable {
     /// - `3` -> `"S"` (Sport / Gear 3; verified in live shift capture)
     /// - `5` -> `"X1"` (Custom 1; firmware remaps `set_gear 5 -> report_gear 4`)
     /// - `6` -> `"X2"` (Custom 2; firmware remaps `set_gear 6 -> report_gear 5`)
-    /// - `4` -> `"4"` (Reserved / extended slot; firmware remaps `set_gear 4 -> report_gear 6`, pending full-sweep confirmation)
+    /// - `4` -> `"x1"` for serial-identified Dz110P Mk2; `"4"` otherwise.
     public static func ninebotLabel(forRaw raw: Int, usesDz110PMk2GearLabels: Bool = false) -> String? {
         guard (0...15).contains(raw) else { return nil }
         switch raw {
@@ -456,7 +456,7 @@ public struct VehicleGearReading: Equatable, Codable, Sendable {
         case 1: return "E"
         case 2: return usesDz110PMk2GearLabels ? "C" : "D"
         case 3: return usesDz110PMk2GearLabels ? "F" : "S"
-        case 4: return "4"
+        case 4: return usesDz110PMk2GearLabels ? "x1" : "4"
         case 5: return usesDz110PMk2GearLabels ? "x1" : "X1"
         case 6: return usesDz110PMk2GearLabels ? "x2" : "X2"
         default: return "G\(raw)"
